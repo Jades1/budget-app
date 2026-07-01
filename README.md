@@ -17,10 +17,13 @@ lives in your browser (with optional cross-device sync).
   and Monthly Other; add, rename, or remove your own from *Manage categories*.
 - **Export CSV** — one row per spend across all history (`date, category, amount,
   note`), ready for Excel / Google Sheets / pivot tables.
-- **Backup / Restore** — download your whole dataset as JSON and load it back later.
-- **Optional cross-device sync** — set a secret sync code to keep the same data on
-  your laptop and phone via Supabase (off by default; the app works fully offline).
+- **Backup / Restore** — download your whole dataset as JSON and load it back later;
+  this is also how you move data between devices (the app is per-device).
 - **Installable PWA** — "Add to Home Screen" for an app-like, offline-capable icon.
+
+> Cross-device cloud sync is not enabled in this build (the earlier version pointed at
+> a retired Supabase project). `supabase-setup.sql` is kept for wiring the app to your
+> own Supabase project later; until then, use Backup / Restore to move data.
 
 ## Project layout
 
@@ -52,6 +55,11 @@ project instead, run `supabase-setup.sql` there and swap `SB_URL` / `SB_KEY` in
 `index.html`. See `../SUPABASE_NOTES.md` for the auth/redirect gotchas.
 
 ## Changelog
+
+### v1.1
+- Removed cross-device sync: it targeted a Supabase project that no longer exists and
+  only surfaced a "Sync error". App is now purely local per-device (use Backup /
+  Restore to move data). Sync can be re-added against your own Supabase project.
 
 ### v1.0
 - Initial release: log spends, monthly per-category breakdown, month-to-month
