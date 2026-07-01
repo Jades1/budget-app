@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Budget</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0f1115" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Budget" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<script src="vendor/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --line: #2a2f3a;
+    --text: #e7e9ee;
+    --muted: #8a90a0;
+    --accent: #5b8cff;
+    --good: #3ecf8e;
+    --warn: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  header { padding: 24px 20px 8px; max-width: 760px; margin: 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.5px; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px 20px 80px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 12px; }
+
+  label.field { display: block; font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-grid .wide { grid-column: 1 / -1; }
+  input[type=text], input[type=number], input[type=date], input[type=month], select {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 15px;
+    outline: none;
+    font-family: inherit;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border: none; padding: 11px 16px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 4px; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.ghost { background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); padding: 8px 14px; border-radius: 10px; font-size: 13px; cursor: pointer; }
+  button.ghost:hover { color: var(--text); border-color: var(--accent); }
+
+  /* month picker */
+  .month-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .month-nav .arrow { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); width: 34px; height: 34px; border-radius: 9px; cursor: pointer; font-size: 16px; }
+  .month-nav .arrow:hover { border-color: var(--accent); }
+  .month-nav .label { font-size: 16px; font-weight: 600; }
+  .total { font-size: 30px; font-weight: 700; letter-spacing: -1px; margin: 2px 0 16px; }
+  .total small { font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+
+  /* breakdown bars */
+  .bd-row { margin-bottom: 12px; }
+  .bd-row:last-child { margin-bottom: 0; }
+  .bd-head { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+  .bd-head .amt { color: var(--muted); }
+  .bar { height: 8px; border-radius: 5px; background: var(--panel-2); overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 5px; }
+
+  /* entries */
+  .entry { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; background: var(--panel-2); margin-bottom: 8px; }
+  .entry:last-child { margin-bottom: 0; }
+  .entry .e-main { flex: 1; min-width: 0; }
+  .entry .e-cat { font-size: 15px; }
+  .entry .e-meta { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry .e-amt { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+  .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; padding: 4px 8px; border-radius: 6px; }
+  .del:hover { color: var(--warn); background: rgba(255,107,107,0.1); }
+
+  /* category editor */
+  .cat-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+  .cat-row input { flex: 1; }
+  .add-row { display: flex; gap: 8px; margin-top: 10px; }
+  .add-row input { flex: 1; }
+  .add-row button { flex-shrink: 0; }
+
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 18px 0; }
+  .footer { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+  #syncBtn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 6px 8px; border-radius: 8px; }
+  #syncBtn:hover { color: var(--text); }
+  .chart-wrap { position: relative; height: 260px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>💵 Budget</h1>
+    <div class="sub">Track monthly spending by category</div>
+  </div>
+  <button id="syncBtn" title="Cross-device sync">⇅ Sync: off</button>
+</header>
+
+<main>
+  <!-- Log a spend -->
+  <section class="card">
+    <h2>Log a spend</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field" for="amount">Amount</label>
+        <input type="number" id="amount" inputmode="decimal" step="0.01" min="0" placeholder="0.00" />
+      </div>
+      <div>
+        <label class="field" for="category">Category</label>
+        <select id="category"></select>
+      </div>
+      <div>
+        <label class="field" for="date">Date</label>
+        <input type="date" id="date" />
+      </div>
+      <div>
+        <label class="field" for="note">Note (optional)</label>
+        <input type="text" id="note" placeholder="e.g. Trader Joe's" />
+      </div>
+      <div class="wide">
+        <button class="primary" id="addBtn">Add spend</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- This month -->
+  <section class="card">
+    <div class="month-nav">
+      <button class="arrow" id="prevMonth" title="Previous month">‹</button>
+      <span class="label" id="monthLabel">—</span>
+      <button class="arrow" id="nextMonth" title="Next month">›</button>
+    </div>
+    <div class="total" id="monthTotal">$0.00 <small>this month</small></div>
+    <div id="breakdown"></div>
+  </section>
+
+  <!-- Month to month -->
+  <section class="card">
+    <h2>Month to month</h2>
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+  </section>
+
+  <!-- Recent entries -->
+  <section class="card">
+    <h2>Recent entries</h2>
+    <div id="entries"></div>
+  </section>
+
+  <!-- Manage categories -->
+  <section class="card hidden" id="catCard">
+    <h2>Categories</h2>
+    <div id="catList"></div>
+    <div class="add-row">
+      <input type="text" id="newCat" placeholder="New category name" />
+      <button class="ghost" id="addCatBtn">Add</button>
+    </div>
+  </section>
+
+  <div class="footer">
+    <button class="ghost" id="exportBtn">⤓ Export CSV</button>
+    <button class="ghost" id="manageCatBtn">✎ Manage categories</button>
+    <button class="ghost" id="backupBtn">Backup</button>
+    <button class="ghost" id="restoreBtn">Restore</button>
+    <input type="file" id="restoreFile" accept="application/json" class="hidden" />
+  </div>
+</main>
+
+<script>
+/* ─────────────────────────── State & storage ─────────────────────────── */
+const STORE_KEY = "budget.v1";
+const DEFAULT_CATS = ["Groceries", "Entertainment", "Monthly Housing", "Monthly Other"];
+const PALETTE = ["#5b8cff", "#3ecf8e", "#ff9f45", "#c792ea", "#ff6b6b", "#4dd0e1", "#f4d35e", "#8a90a0"];
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function todayStr() { const d = new Date(); return ymd(d); }
+function ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function ym(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+function monthOf(dateStr) { return (dateStr || "").slice(0, 7); }
+function fmt(n) { return "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function catColor(cat) { const i = Math.max(0, state.categories.indexOf(cat)); return PALETTE[i % PALETTE.length]; }
+
+// coerce any stored/remote blob into a valid state object
+function normalize(data) {
+  const d = data && typeof data === "object" ? data : {};
+  const cats = Array.isArray(d.categories) && d.categories.length
+    ? d.categories.filter(c => typeof c === "string" && c.trim()).map(c => c.trim())
+    : DEFAULT_CATS.slice();
+  const entries = Array.isArray(d.entries) ? d.entries : [];
+  const clean = [];
+  for (const e of entries) {
+    if (!e || typeof e !== "object") continue;
+    const amount = Number(e.amount);
+    if (!isFinite(amount)) continue;
+    clean.push({
+      id: e.id || uid(),
+      amount: Math.round(amount * 100) / 100,
+      category: typeof e.category === "string" ? e.category : (cats[0] || "Other"),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : todayStr(),
+      note: typeof e.note === "string" ? e.note : "",
+      ts: Number(e.ts) || 0
+    });
+  }
+  const tomb = (d.tombstones && d.tombstones.entries && typeof d.tombstones.entries === "object") ? d.tombstones.entries : {};
+  return { categories: cats, entries: clean, tombstones: { entries: Object.assign({}, tomb) } };
+}
+
+function load() { try { return normalize(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { return normalize(null); } }
+function saveLocal() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save() { saveLocal(); schedulePush(); }
+
+let state = load();
+
+/* ─────────────────────────── Mutations ─────────────────────────── */
+function addEntry(amount, category, date, note) {
+  state.entries.push({ id: uid(), amount: Math.round(amount * 100) / 100, category, date, note: note || "", ts: Date.now() });
+  save(); render();
+}
+function deleteEntry(id) {
+  const i = state.entries.findIndex(e => e.id === id);
+  if (i === -1) return;
+  state.entries.splice(i, 1);
+  state.tombstones.entries[id] = new Date().toISOString();
+  save(); render();
+}
+function addCategory(name) {
+  name = (name || "").trim();
+  if (!name) return;
+  if (state.categories.some(c => c.toLowerCase() === name.toLowerCase())) { alert("That category already exists."); return; }
+  state.categories.push(name);
+  save(); render();
+}
+function renameCategory(oldName, newName) {
+  newName = (newName || "").trim();
+  if (!newName || newName === oldName) { render(); return; }
+  if (state.categories.some(c => c.toLowerCase() === newName.toLowerCase())) { alert("That category already exists."); render(); return; }
+  const idx = state.categories.indexOf(oldName);
+  if (idx === -1) return;
+  state.categories[idx] = newName;
+  for (const e of state.entries) if (e.category === oldName) { e.category = newName; e.ts = Date.now(); }
+  save(); render();
+}
+function removeCategory(name) {
+  const used = state.entries.filter(e => e.category === name).length;
+  if (used > 0) { alert(`"${name}" is used by ${used} entr${used === 1 ? "y" : "ies"}. Rename those or delete them first.`); return; }
+  if (state.categories.length <= 1) { alert("Keep at least one category."); return; }
+  if (!confirm(`Remove category "${name}"?`)) return;
+  state.categories = state.categories.filter(c => c !== name);
+  save(); render();
+}
+
+/* ─────────────────────────── Views ─────────────────────────── */
+let viewMonth = ym(new Date());
+
+function entriesForMonth(mo) { return state.entries.filter(e => monthOf(e.date) === mo); }
+function totalOf(list) { return list.reduce((s, e) => s + e.amount, 0); }
+
+function shiftMonth(mo, delta) {
+  const [y, m] = mo.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return ym(d);
+}
+function monthLabel(mo) {
+  const [y, m] = mo.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
+function renderCategorySelect() {
+  const sel = document.getElementById("category");
+  const cur = sel.value;
+  sel.innerHTML = "";
+  for (const c of state.categories) {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c;
+    sel.appendChild(o);
+  }
+  if (state.categories.includes(cur)) sel.value = cur;
+}
+
+function renderMonth() {
+  document.getElementById("monthLabel").textContent = monthLabel(viewMonth);
+  const list = entriesForMonth(viewMonth);
+  const total = totalOf(list);
+  document.getElementById("monthTotal").innerHTML = `${fmt(total)} <small>${monthLabel(viewMonth)}</small>`;
+
+  const byCat = {};
+  for (const e of list) byCat[e.category] = (byCat[e.category] || 0) + e.amount;
+  const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+
+  const bd = document.getElementById("breakdown");
+  if (!rows.length) { bd.innerHTML = `<div class="empty">No spending logged for this month.</div>`; return; }
+  bd.innerHTML = rows.map(([cat, amt]) => {
+    const pct = total ? Math.round((amt / total) * 100) : 0;
+    const color = catColor(cat);
+    return `<div class="bd-row">
+      <div class="bd-head"><span><span class="dot" style="background:${color}"></span>${escapeHtml(cat)}</span><span class="amt">${fmt(amt)} · ${pct}%</span></div>
+      <div class="bar"><span style="width:${pct}%;background:${color}"></span></div>
+    </div>`;
+  }).join("");
+}
+
+function renderRecent() {
+  const el = document.getElementById("entries");
+  const list = state.entries.slice().sort((a, b) =>
+    (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (b.ts - a.ts)).slice(0, 25);
+  if (!list.length) { el.innerHTML = `<div class="empty">Nothing logged yet. Add your first spend above.</div>`; return; }
+  el.innerHTML = list.map(e => {
+    const meta = [new Date(e.date + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }), e.note]
+      .filter(Boolean).join(" · ");
+    return `<div class="entry">
+      <div class="e-main">
+        <div class="e-cat"><span class="dot" style="background:${catColor(e.category)}"></span>${escapeHtml(e.category)}</div>
+        <div class="e-meta">${escapeHtml(meta)}</div>
+      </div>
+      <div class="e-amt">${fmt(e.amount)}</div>
+      <button class="del" data-del="${e.id}" title="Delete">✕</button>
+    </div>`;
+  }).join("");
+  el.querySelectorAll("[data-del]").forEach(b => b.onclick = () => deleteEntry(b.dataset.del));
+}
+
+function recentMonths(n) {
+  let anchor = ym(new Date());
+  for (const e of state.entries) { const mo = monthOf(e.date); if (mo > anchor) anchor = mo; }
+  const [y, m] = anchor.split("-").map(Number);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) out.push(ym(new Date(y, m - 1 - i, 1)));
+  return out;
+}
+
+let chart = null;
+function renderChart() {
+  const months = recentMonths(6);
+  const cats = state.categories;
+  const datasets = cats.map((cat, i) => ({
+    label: cat,
+    data: months.map(mo => Math.round(state.entries
+      .filter(e => monthOf(e.date) === mo && e.category === cat)
+      .reduce((s, e) => s + e.amount, 0) * 100) / 100),
+    backgroundColor: PALETTE[i % PALETTE.length],
+    borderRadius: 4,
+    maxBarThickness: 46
+  }));
+  const labels = months.map(mo => {
+    const [y, m] = mo.split("-").map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" }) + (m === 1 ? " '" + String(y).slice(2) : "");
+  });
+  const ctx = document.getElementById("chart");
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: "bar",
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { color: "#8a90a0" } },
+        y: { stacked: true, grid: { color: "#2a2f3a" }, ticks: { color: "#8a90a0", callback: v => "$" + v } }
+      },
+      plugins: {
+        legend: { labels: { color: "#e7e9ee", boxWidth: 12, font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}` } }
+      }
+    }
+  });
+}
+
+function renderCategoriesEditor() {
+  const el = document.getElementById("catList");
+  el.innerHTML = "";
+  state.categories.forEach(cat => {
+    const row = document.createElement("div");
+    row.className = "cat-row";
+    const input = document.createElement("input");
+    input.type = "text"; input.value = cat;
+    input.addEventListener("blur", () => renameCategory(cat, input.value));
+    input.addEventListener("keydown", ev => { if (ev.key === "Enter") input.blur(); if (ev.key === "Escape") { input.value = cat; input.blur(); } });
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "✕"; del.title = "Remove";
+    del.onclick = () => removeCategory(cat);
+    row.appendChild(input); row.appendChild(del);
+    el.appendChild(row);
+  });
+}
+
+function render() {
+  renderCategorySelect();
+  renderMonth();
+  renderRecent();
+  renderChart();
+  if (!document.getElementById("catCard").classList.contains("hidden")) renderCategoriesEditor();
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+/* ─────────────────────────── CSV export ─────────────────────────── */
+function csvCell(v) {
+  const s = String(v == null ? "" : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+document.getElementById("exportBtn").onclick = () => {
+  const rows = state.entries.slice().sort((a, b) =>
+    (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.ts - b.ts));
+  const lines = ["date,category,amount,note"];
+  for (const e of rows) lines.push([e.date, csvCell(e.category), e.amount.toFixed(2), csvCell(e.note)].join(","));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `budget-export-${todayStr()}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+/* ─────────────────────────── JSON backup / restore ─────────────────────────── */
+document.getElementById("backupBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `budget-backup-${todayStr()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+document.getElementById("restoreBtn").onclick = () => document.getElementById("restoreFile").click();
+document.getElementById("restoreFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || !Array.isArray(data.entries)) throw new Error("Not a budget backup");
+      if (confirm("Replace your current data with this backup?")) { state = normalize(data); save(); render(); }
+    } catch (err) { alert("Couldn't restore: " + err.message); }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+});
+
+/* ─────────────────────────── Wiring ─────────────────────────── */
+document.getElementById("date").value = todayStr();
+document.getElementById("addBtn").onclick = () => {
+  const amtEl = document.getElementById("amount");
+  const amount = parseFloat(amtEl.value);
+  if (!isFinite(amount) || amount <= 0) { alert("Enter an amount greater than 0."); amtEl.focus(); return; }
+  const category = document.getElementById("category").value || state.categories[0];
+  const date = document.getElementById("date").value || todayStr();
+  const note = document.getElementById("note").value.trim();
+  addEntry(amount, category, date, note);
+  amtEl.value = ""; document.getElementById("note").value = ""; amtEl.focus();
+  // jump the month view to where the spend landed
+  viewMonth = monthOf(date); renderMonth();
+};
+document.getElementById("amount").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("addBtn").click(); });
+document.getElementById("note").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("addBtn").click(); });
+
+document.getElementById("prevMonth").onclick = () => { viewMonth = shiftMonth(viewMonth, -1); renderMonth(); };
+document.getElementById("nextMonth").onclick = () => { viewMonth = shiftMonth(viewMonth, 1); renderMonth(); };
+
+document.getElementById("manageCatBtn").onclick = () => {
+  const card = document.getElementById("catCard");
+  card.classList.toggle("hidden");
+  if (!card.classList.contains("hidden")) { renderCategoriesEditor(); card.scrollIntoView({ behavior: "smooth", block: "center" }); }
+};
+document.getElementById("addCatBtn").onclick = () => {
+  const el = document.getElementById("newCat");
+  addCategory(el.value); el.value = ""; el.focus();
+};
+document.getElementById("newCat").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("addCatBtn").click(); });
+
+/* ─────────────────────────── Cross-device sync (optional) ───────────────────────────
+   Data lives in one Supabase row keyed by "budget:<your code>". The anon key below is
+   safe to ship in client code (row-level-security limits it to the sync_state table).
+   Devices reconcile by merging: entries union by id, deletes travel as timestamped
+   tombstones, category lists union. Near-live via short polling + pull-on-focus.
+   Sync is OFF until you set a code; the app is fully usable offline / local-only. */
+const SB_URL = "https://qpzydwdgreunlskqsxhy.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwenlkd2RncmV1bmxza3FzeGh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA2MzE5OTcsImV4cCI6MjA5NjIwNzk5N30.OmkLySAanLSN8ckVU0JaqVlzPNc5TRE8Kt23nc2Is6s";
+const SYNC_KEY = "budget.syncCode";
+
+let syncCode = localStorage.getItem(SYNC_KEY) || "";
+let syncStatus = "off";
+let lastCanon = canon(state);
+let pushTimer = null, pollTimer = null;
+
+function rowCode() { return "budget:" + syncCode; }   // namespaced so budget & other apps never collide
+function tsMs(v) { if (v == null) return 0; const m = +new Date(v); return isNaN(m) ? (Number(v) || 0) : m; }
+
+// deterministic string form, to detect "did anything actually change?"
+function canon(s) {
+  const n = normalize(s);
+  const es = n.entries.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const tomb = {};
+  for (const k of Object.keys(n.tombstones.entries).sort()) tomb[k] = tsMs(n.tombstones.entries[k]);
+  // categories sorted here (change-detection only) so two devices that added the
+  // same categories in a different order don't ping-pong pushes forever.
+  const cats = n.categories.slice().sort();
+  return JSON.stringify({ categories: cats, entries: es, tombstones: tomb });
+}
+
+// merge two states into one (commutative, idempotent — safe to run repeatedly)
+function mergeState(a, b) {
+  a = normalize(a); b = normalize(b);
+  const out = normalize(null); out.categories = []; out.entries = [];
+  const tomb = out.tombstones.entries;
+  for (const src of [a, b])
+    for (const [id, ts] of Object.entries(src.tombstones.entries)) tomb[id] = Math.max(tomb[id] || 0, tsMs(ts));
+  const byId = {}, order = [];
+  for (const src of [a, b]) for (const e of src.entries) {
+    const ex = byId[e.id];
+    if (!ex) { byId[e.id] = e; order.push(e.id); }
+    else if ((e.ts || 0) > (ex.ts || 0)) byId[e.id] = e;
+  }
+  for (const id of order) { if (tomb[id]) continue; out.entries.push(byId[id]); }
+  out.entries.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0) || ((x.ts || 0) - (y.ts || 0)));
+  const cats = [];
+  for (const c of [...a.categories, ...b.categories]) if (!cats.some(x => x.toLowerCase() === c.toLowerCase())) cats.push(c);
+  out.categories = cats.length ? cats : DEFAULT_CATS.slice();
+  // convert tombstone ms back to ISO for stable storage
+  for (const id of Object.keys(tomb)) tomb[id] = new Date(tomb[id]).toISOString();
+  return out;
+}
+
+function sbHeaders(extra) { return Object.assign({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" }, extra || {}); }
+function setSyncStatus(s) { syncStatus = s; updateSyncBtn(); }
+function onSyncErr(e) { console.warn("sync:", e && e.message || e); setSyncStatus("error"); }
+
+async function pullRemote() {
+  if (!syncCode) return;
+  const res = await fetch(`${SB_URL}/rest/v1/sync_state?code=eq.${encodeURIComponent(rowCode())}&select=data`, { headers: sbHeaders() });
+  if (!res.ok) throw new Error("pull " + res.status);
+  const rows = await res.json();
+  reconcile(rows[0] ? rows[0].data : normalize(null));
+  if (syncStatus !== "syncing") setSyncStatus("ok");
+}
+
+function reconcile(remote) {
+  const merged = mergeState(state, remote);
+  const mergedCanon = canon(merged);
+  if (mergedCanon !== lastCanon) { state = merged; saveLocal(); render(); }
+  lastCanon = mergedCanon;
+  if (mergedCanon !== canon(remote)) pushRemote();
+}
+
+async function pushRemote() {
+  if (!syncCode) return;
+  clearTimeout(pushTimer); pushTimer = null;
+  setSyncStatus("syncing");
+  const body = [{ code: rowCode(), data: normalize(state), updated_at: new Date().toISOString() }];
+  const res = await fetch(`${SB_URL}/rest/v1/sync_state`, {
+    method: "POST",
+    headers: sbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error("push " + res.status);
+  lastCanon = canon(state);
+  setSyncStatus("ok");
+}
+
+function schedulePush() {
+  if (!syncCode) return;
+  setSyncStatus("syncing");
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushRemote().catch(onSyncErr), 700);
+}
+
+function startSync() {
+  clearInterval(pollTimer);
+  if (!syncCode) { setSyncStatus("off"); return; }
+  setSyncStatus("syncing");
+  pullRemote().catch(onSyncErr);
+  pollTimer = setInterval(() => { if (document.visibilityState === "visible") pullRemote().catch(onSyncErr); }, 8000);
+}
+
+function updateSyncBtn() {
+  const btn = document.getElementById("syncBtn");
+  btn.textContent = !syncCode ? "⇅ Sync: off"
+    : { syncing: "⇅ Syncing…", ok: "⇅ Synced ✓", error: "⚠ Sync error" }[syncStatus] || "⇅ Sync";
+  btn.style.color = syncStatus === "error" ? "var(--warn)" : (syncCode && syncStatus === "ok") ? "var(--good)" : "";
+  btn.title = syncCode ? "Sync is ON. Tap to change or turn off." : "Tap to link this device to your others";
+}
+
+document.getElementById("syncBtn").onclick = () => {
+  const entered = prompt("Sync code\n\nEnter the SAME secret code on every device to keep them in sync.\nLeave blank to turn sync off on this device.", syncCode);
+  if (entered === null) return;
+  const code = entered.trim();
+  if (code === syncCode) { if (code) startSync(); return; }
+  syncCode = code;
+  if (code) { localStorage.setItem(SYNC_KEY, code); startSync(); }
+  else { localStorage.removeItem(SYNC_KEY); clearInterval(pollTimer); setSyncStatus("off"); }
+};
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && syncCode) pullRemote().catch(() => {}); });
+window.addEventListener("focus", () => { if (syncCode) pullRemote().catch(() => {}); });
+
+/* ─────────────────────────── Boot ─────────────────────────── */
+render();
+updateSyncBtn();
+if (syncCode) startSync();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
