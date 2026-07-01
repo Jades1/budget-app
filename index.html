@@ -178,7 +178,7 @@
 <script>
 /* ─────────────────────────── State & storage ─────────────────────────── */
 const STORE_KEY = "budget.v1";
-const DEFAULT_CATS = ["Groceries", "Entertainment", "Monthly Housing", "Monthly Other"];
+const DEFAULT_CATS = ["Groceries", "Food Out", "Entertainment", "Monthly Housing", "Monthly Other"];
 const PALETTE = ["#5b8cff", "#3ecf8e", "#ff9f45", "#c792ea", "#ff6b6b", "#4dd0e1", "#f4d35e", "#8a90a0"];
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -219,6 +219,21 @@ function saveLocal() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 function save() { saveLocal(); }
 
 let state = load();
+
+// One-time migrations for existing devices (keyed by a flag so they never re-run —
+// e.g. adding a new default category won't come back if you later delete it).
+(function runMigrations() {
+  let done; try { done = JSON.parse(localStorage.getItem("budget.migrations")) || {}; } catch { done = {}; }
+  if (!done.foodOut) {
+    if (!state.categories.some(c => c.toLowerCase() === "food out")) {
+      const gi = state.categories.findIndex(c => c.toLowerCase() === "groceries");
+      if (gi >= 0) state.categories.splice(gi + 1, 0, "Food Out"); else state.categories.push("Food Out");
+      saveLocal();
+    }
+    done.foodOut = true;
+    localStorage.setItem("budget.migrations", JSON.stringify(done));
+  }
+})();
 
 /* ─────────────────────────── Mutations ─────────────────────────── */
 function addEntry(amount, category, date, note) {

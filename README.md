@@ -13,8 +13,8 @@ lives in your browser (with optional cross-device sync).
 - **Month to month** — a stacked bar chart of the last 6 months, one colour per
   category, so you can see both the monthly total and where the money went.
 - **Recent entries** — your latest logged spends, each deletable with one tap.
-- **Editable categories** — starts with Groceries, Entertainment, Monthly Housing,
-  and Monthly Other; add, rename, or remove your own from *Manage categories*.
+- **Editable categories** — starts with Groceries, Food Out, Entertainment, Monthly
+  Housing, and Monthly Other; add, rename, or remove your own from *Manage categories*.
 - **Export CSV** — one row per spend across all history (`date, category, amount,
   note`), ready for Excel / Google Sheets / pivot tables.
 - **Backup / Restore** — download your whole dataset as JSON and load it back later;
@@ -55,6 +55,10 @@ project instead, run `supabase-setup.sql` there and swap `SB_URL` / `SB_KEY` in
 `index.html`. See `../SUPABASE_NOTES.md` for the auth/redirect gotchas.
 
 ## Changelog
+
+### v1.2
+- Added a **Food Out** category (new default, plus a one-time migration so existing
+  devices pick it up automatically).
 
 ### v1.1
 - Removed cross-device sync: it targeted a Supabase project that no longer exists and
