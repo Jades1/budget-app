@@ -10,6 +10,9 @@ lives in your browser (with optional cross-device sync).
 - **Log a spend** — amount, category, date (defaults to today), and an optional note.
 - **This month** — the current month's total plus a per-category breakdown with
   share bars; step to any other month with the ‹ › arrows.
+- **This month by category** — a bar chart of the selected month's spending, one bar
+  per category (highest first, colour-matched to the breakdown); follows the ‹ ›
+  arrows, defaulting to the current month.
 - **Month to month** — a stacked bar chart of the last 6 months, one colour per
   category, so you can see both the monthly total and where the money went.
 - **Recent entries** — your latest logged spends, each deletable with one tap.
@@ -55,6 +58,10 @@ project instead, run `supabase-setup.sql` there and swap `SB_URL` / `SB_KEY` in
 `index.html`. See `../SUPABASE_NOTES.md` for the auth/redirect gotchas.
 
 ## Changelog
+
+### v1.3
+- Added a **This month by category** bar chart above the month-to-month view — one
+  bar per category for the selected month, colour-matched to the breakdown.
 
 ### v1.2
 - Added a **Food Out** category (new default, plus a one-time migration so existing

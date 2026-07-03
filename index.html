@@ -144,6 +144,12 @@
     <div id="breakdown"></div>
   </section>
 
+  <!-- This month by category -->
+  <section class="card">
+    <h2>This month by category</h2>
+    <div class="chart-wrap"><canvas id="monthChart"></canvas></div>
+  </section>
+
   <!-- Month to month -->
   <section class="card">
     <h2>Month to month</h2>
@@ -311,6 +317,8 @@ function renderMonth() {
   for (const e of list) byCat[e.category] = (byCat[e.category] || 0) + e.amount;
   const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
 
+  renderMonthChart(rows);
+
   const bd = document.getElementById("breakdown");
   if (!rows.length) { bd.innerHTML = `<div class="empty">No spending logged for this month.</div>`; return; }
   bd.innerHTML = rows.map(([cat, amt]) => {
@@ -321,6 +329,36 @@ function renderMonth() {
       <div class="bar"><span style="width:${pct}%;background:${color}"></span></div>
     </div>`;
   }).join("");
+}
+
+let monthChart = null;
+function renderMonthChart(rows) {
+  const ctx = document.getElementById("monthChart");
+  if (monthChart) monthChart.destroy();
+  monthChart = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: rows.map(([cat]) => cat),
+      datasets: [{
+        label: "Spending",
+        data: rows.map(([, amt]) => amt),
+        backgroundColor: rows.map(([cat]) => catColor(cat)),
+        borderRadius: 4,
+        maxBarThickness: 64
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { grid: { display: false }, ticks: { color: "#8a90a0", autoSkip: false, maxRotation: 0, minRotation: 0 } },
+        y: { beginAtZero: true, grid: { color: "#2a2f3a" }, ticks: { color: "#8a90a0", callback: v => "$" + v } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => fmt(c.parsed.y) } }
+      }
+    }
+  });
 }
 
 function renderRecent() {
