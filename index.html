@@ -96,6 +96,8 @@
   .footer { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
   .chart-wrap { position: relative; height: 260px; }
   .hidden { display: none; }
+  #syncBtn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 6px 8px; border-radius: 8px; }
+  #syncBtn:hover { color: var(--text); }
 </style>
 </head>
 <body>
@@ -104,6 +106,7 @@
     <h1>💵 Budget</h1>
     <div class="sub">Track monthly spending by category</div>
   </div>
+  <button id="syncBtn" title="Cross-device sync">⇅ Sync: off</button>
 </header>
 
 <main>
@@ -222,7 +225,7 @@ function normalize(data) {
 
 function load() { try { return normalize(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { return normalize(null); } }
 function saveLocal() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-function save() { saveLocal(); }
+function save() { saveLocal(); schedulePush(); }
 
 let state = load();
 
@@ -529,15 +532,134 @@ document.getElementById("addCatBtn").onclick = () => {
 };
 document.getElementById("newCat").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("addCatBtn").click(); });
 
-// Cross-device sync was removed for now — it pointed at a Supabase project that no
-// longer exists, which only produced errors. The app is fully local (per-device),
-// with Backup / Restore to move data between devices. To add real sync later, wire
-// this app to your own Supabase project (see supabase-setup.sql). Clear any stale
-// sync code a previous version may have saved, so nothing lingers.
-localStorage.removeItem("budget.syncCode");
+/* ─────────────────────────── Cross-device sync (optional) ───────────────────────────
+   Data lives in one Supabase row keyed by "budget:<your code>". The publishable key
+   below is safe to ship in client code (row-level-security limits it to the sync_state
+   table). Devices reconcile by merging: entries union by id, deletes travel as
+   timestamped tombstones, category lists union. Near-live via short polling +
+   pull-on-focus. Sync is OFF until you set a code; the app is fully usable local-only. */
+const SB_URL = "https://mzzdijjofzajbjmttcrl.supabase.co";
+const SB_KEY = "sb_publishable_mC6t3LMVt1vH40wHKSYFYA_hbI4CDYR";
+const SYNC_KEY = "budget.syncCode";
+
+let syncCode = localStorage.getItem(SYNC_KEY) || "";
+let syncStatus = "off";
+let lastCanon = canon(state);
+let pushTimer = null, pollTimer = null;
+
+function rowCode() { return "budget:" + syncCode; }   // namespaced so budget & other apps never collide
+function tsMs(v) { if (v == null) return 0; const m = +new Date(v); return isNaN(m) ? (Number(v) || 0) : m; }
+
+// deterministic string form, to detect "did anything actually change?"
+function canon(s) {
+  const n = normalize(s);
+  const es = n.entries.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const tomb = {};
+  for (const k of Object.keys(n.tombstones.entries).sort()) tomb[k] = tsMs(n.tombstones.entries[k]);
+  // categories sorted here (change-detection only) so two devices that added the
+  // same categories in a different order don't ping-pong pushes forever.
+  const cats = n.categories.slice().sort();
+  return JSON.stringify({ categories: cats, entries: es, tombstones: tomb });
+}
+
+// merge two states into one (commutative, idempotent — safe to run repeatedly)
+function mergeState(a, b) {
+  a = normalize(a); b = normalize(b);
+  const out = normalize(null); out.categories = []; out.entries = [];
+  const tomb = out.tombstones.entries;
+  for (const src of [a, b])
+    for (const [id, ts] of Object.entries(src.tombstones.entries)) tomb[id] = Math.max(tomb[id] || 0, tsMs(ts));
+  const byId = {}, order = [];
+  for (const src of [a, b]) for (const e of src.entries) {
+    const ex = byId[e.id];
+    if (!ex) { byId[e.id] = e; order.push(e.id); }
+    else if ((e.ts || 0) > (ex.ts || 0)) byId[e.id] = e;
+  }
+  for (const id of order) { if (tomb[id]) continue; out.entries.push(byId[id]); }
+  out.entries.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0) || ((x.ts || 0) - (y.ts || 0)));
+  const cats = [];
+  for (const c of [...a.categories, ...b.categories]) if (!cats.some(x => x.toLowerCase() === c.toLowerCase())) cats.push(c);
+  out.categories = cats.length ? cats : DEFAULT_CATS.slice();
+  // convert tombstone ms back to ISO for stable storage
+  for (const id of Object.keys(tomb)) tomb[id] = new Date(tomb[id]).toISOString();
+  return out;
+}
+
+function sbHeaders(extra) { return Object.assign({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" }, extra || {}); }
+function setSyncStatus(s) { syncStatus = s; updateSyncBtn(); }
+function onSyncErr(e) { console.warn("sync:", e && e.message || e); setSyncStatus("error"); }
+
+async function pullRemote() {
+  if (!syncCode) return;
+  const res = await fetch(`${SB_URL}/rest/v1/sync_state?code=eq.${encodeURIComponent(rowCode())}&select=data`, { headers: sbHeaders() });
+  if (!res.ok) throw new Error("pull " + res.status);
+  const rows = await res.json();
+  reconcile(rows[0] ? rows[0].data : normalize(null));
+  if (syncStatus !== "syncing") setSyncStatus("ok");
+}
+
+function reconcile(remote) {
+  const merged = mergeState(state, remote);
+  const mergedCanon = canon(merged);
+  if (mergedCanon !== lastCanon) { state = merged; saveLocal(); render(); }
+  lastCanon = mergedCanon;
+  if (mergedCanon !== canon(remote)) pushRemote();
+}
+
+async function pushRemote() {
+  if (!syncCode) return;
+  clearTimeout(pushTimer); pushTimer = null;
+  setSyncStatus("syncing");
+  const body = [{ code: rowCode(), data: normalize(state), updated_at: new Date().toISOString() }];
+  const res = await fetch(`${SB_URL}/rest/v1/sync_state`, {
+    method: "POST",
+    headers: sbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error("push " + res.status);
+  lastCanon = canon(state);
+  setSyncStatus("ok");
+}
+
+function schedulePush() {
+  if (!syncCode) return;
+  setSyncStatus("syncing");
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushRemote().catch(onSyncErr), 700);
+}
+
+function startSync() {
+  clearInterval(pollTimer);
+  if (!syncCode) { setSyncStatus("off"); return; }
+  setSyncStatus("syncing");
+  pullRemote().catch(onSyncErr);
+  pollTimer = setInterval(() => { if (document.visibilityState === "visible") pullRemote().catch(onSyncErr); }, 8000);
+}
+
+function updateSyncBtn() {
+  const btn = document.getElementById("syncBtn");
+  btn.textContent = !syncCode ? "⇅ Sync: off"
+    : { syncing: "⇅ Syncing…", ok: "⇅ Synced ✓", error: "⚠ Sync error" }[syncStatus] || "⇅ Sync";
+  btn.style.color = syncStatus === "error" ? "var(--warn)" : (syncCode && syncStatus === "ok") ? "var(--good)" : "";
+  btn.title = syncCode ? "Sync is ON. Tap to change or turn off." : "Tap to link this device to your others";
+}
+
+document.getElementById("syncBtn").onclick = () => {
+  const entered = prompt("Sync code\n\nEnter the SAME secret code on every device to keep them in sync.\nLeave blank to turn sync off on this device.", syncCode);
+  if (entered === null) return;
+  const code = entered.trim();
+  if (code === syncCode) { if (code) startSync(); return; }
+  syncCode = code;
+  if (code) { localStorage.setItem(SYNC_KEY, code); startSync(); }
+  else { localStorage.removeItem(SYNC_KEY); clearInterval(pollTimer); setSyncStatus("off"); }
+};
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && syncCode) pullRemote().catch(() => {}); });
+window.addEventListener("focus", () => { if (syncCode) pullRemote().catch(() => {}); });
 
 /* ─────────────────────────── Boot ─────────────────────────── */
 render();
+updateSyncBtn();
+if (syncCode) startSync();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>

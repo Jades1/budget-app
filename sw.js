@@ -1,6 +1,6 @@
 // Budget service worker — caches the app shell for offline use.
 // Bump CACHE when you change any cached file so clients fetch the new version.
-const CACHE = "budget-v4";
+const CACHE = "budget-v5";
 const ASSETS = [
   "./",
   "./index.html",
