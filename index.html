@@ -534,8 +534,10 @@ document.getElementById("newCat").addEventListener("keydown", e => { if (e.key =
 
 /* ─────────────────────────── Cross-device sync (optional) ───────────────────────────
    Data lives in one Supabase row keyed by "budget:<your code>". The publishable key
-   below is safe to ship in client code (row-level-security limits it to the sync_state
-   table). Devices reconcile by merging: entries union by id, deletes travel as
+   below is safe to ship in client code: it has no access to the sync_state table itself
+   and can only call the rpc functions sync_get / sync_put (supabase-setup.sql), which
+   touch exactly one row by its exact code. Nobody can list rows, so the code is the
+   password. Devices reconcile by merging: entries union by id, deletes travel as
    timestamped tombstones, category lists union. Near-live via short polling +
    pull-on-focus. Sync is OFF until you set a code; the app is fully usable local-only. */
 const SB_URL = "https://mzzdijjofzajbjmttcrl.supabase.co";
@@ -591,10 +593,14 @@ function onSyncErr(e) { console.warn("sync:", e && e.message || e); setSyncStatu
 
 async function pullRemote() {
   if (!syncCode) return;
-  const res = await fetch(`${SB_URL}/rest/v1/sync_state?code=eq.${encodeURIComponent(rowCode())}&select=data`, { headers: sbHeaders() });
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/sync_get`, {
+    method: "POST",
+    headers: sbHeaders(),
+    body: JSON.stringify({ p_code: rowCode() })
+  });
   if (!res.ok) throw new Error("pull " + res.status);
-  const rows = await res.json();
-  reconcile(rows[0] ? rows[0].data : normalize(null));
+  const data = await res.json();   // the row's jsonb, or null if no row yet
+  reconcile(data ? data : normalize(null));
   if (syncStatus !== "syncing") setSyncStatus("ok");
 }
 
@@ -610,10 +616,10 @@ async function pushRemote() {
   if (!syncCode) return;
   clearTimeout(pushTimer); pushTimer = null;
   setSyncStatus("syncing");
-  const body = [{ code: rowCode(), data: normalize(state), updated_at: new Date().toISOString() }];
-  const res = await fetch(`${SB_URL}/rest/v1/sync_state`, {
+  const body = { p_code: rowCode(), p_data: normalize(state) };
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/sync_put`, {
     method: "POST",
-    headers: sbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+    headers: sbHeaders(),
     body: JSON.stringify(body)
   });
   if (!res.ok) throw new Error("push " + res.status);

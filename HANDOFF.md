@@ -38,9 +38,14 @@ A living summary so a fresh session can pick up development instantly. Modeled o
   quotes/escapes commas, quotes, and newlines.
 
 ## Sync (optional, off by default)
-- Same pattern as the habits app: one Supabase row in `sync_state(code, data, updated_at)`
+- Same row shape as the habits app: one Supabase row in `sync_state(code, data, updated_at)`
   keyed by **`"budget:" + syncCode`** (the `budget:` prefix namespaces it so it never
   collides with other apps sharing the same table/project — see `rowCode()`).
+- Access is through two rpc functions, never the table: `pullRemote()` POSTs
+  `{p_code}` to `rest/v1/rpc/sync_get` (returns the row's jsonb or null) and
+  `pushRemote()` POSTs `{p_code, p_data}` to `rest/v1/rpc/sync_put` (upsert). The table
+  has no anon/authenticated policies or grants (`supabase-setup.sql`), so rows cannot
+  be listed; `sync_put` rejects codes outside 8 to 200 chars and data over 5 MB.
 - `mergeState(a, b)` is **commutative + idempotent**: entries union by `id` (later `ts`
   wins), tombstoned ids are dropped permanently, category lists union (case-insensitive).
 - `canon(s)` is a deterministic string used to detect real changes. **Categories are

@@ -36,7 +36,7 @@ vendor/chart.umd.min.js  Vendored Chart.js 4.4.1 (offline copy, no CDN)
 manifest.json            PWA manifest (installable metadata)
 sw.js                    Service worker (cache-first app shell for offline)
 icons/                   App icons (192 / 512) + apple-touch-icon.png
-supabase-setup.sql       Table DDL for optional cross-device sync
+supabase-setup.sql       Table + sync_get/sync_put functions for optional cross-device sync
 README.md                This file
 HANDOFF.md               Architecture / data-shape notes for future development
 ```
@@ -78,8 +78,10 @@ password**, so make it long and unguessable and keep it private.
 
 **How it's wired:** the app talks to a Supabase project (`SB_URL` / `SB_KEY` near the
 bottom of `index.html`) that stores everything in one `sync_state` row keyed by
-`budget:<your code>`. `SB_KEY` is a *publishable* key — safe to ship in client code;
-the row-level-security policies in `supabase-setup.sql` limit it to that table. To
+`budget:<your code>`. `SB_KEY` is a *publishable* key, safe to ship in client code:
+it has no direct access to the table and can only call the two functions in
+`supabase-setup.sql` (`sync_get` / `sync_put`), which read or write exactly one row by
+its exact code, so nobody can list rows or discover other codes. To
 repoint at a different Supabase project: run `supabase-setup.sql` there, then swap
 `SB_URL` / `SB_KEY`. See `../SUPABASE_NOTES.md` for auth/redirect and the free-tier
 auto-pause gotchas.
